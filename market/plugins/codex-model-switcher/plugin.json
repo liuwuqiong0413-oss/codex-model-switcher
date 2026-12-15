@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "codex-model-switcher",
+  "version": "1.3.0-rc.1",
+  "description": "Local model defaults with per-request approval for DeepSeek collaboration.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Codex Model Switcher",
+        "shortDescription": "Local model settings",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "Open the model panel",
+          "Compare your analysis with DeepSeek"
+        ]
+      }
+    }
+  }
+}

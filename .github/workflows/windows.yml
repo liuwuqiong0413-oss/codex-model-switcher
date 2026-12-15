@@ -1,0 +1,86 @@
+name: Windows release checks
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft release for the selected version tag
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - name: Check tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if ($env:GITHUB_REF_NAME -cne ('v'+(Get-Content VERSION -Raw).Trim())) {throw 'Version mismatch'}
+      - run: 'python -m pip install --only-binary=:all: -r requirements-build.txt ruff==0.14.10'
+      - run: python -m pip check
+      - run: ruff check --select F,E9 src tests tools build.py
+      - run: python tools/check_locales.py
+      - run: python tools/guard.py
+      - run: python tools/package.py
+      - run: python -m unittest discover -s tests -p "test_*.py" -v
+      - run: python build.py
+      - run: python tools/guard.py --verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate
+          path: |
+            dist/*/*.zip
+            dist/*/SHA256SUMS.txt
+            dist/*/RELEASE_NOTES.md
+          if-no-files-found: error
+  draft:
+    needs: windows
+    if: github.event_name == 'workflow_dispatch' && inputs.draft && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Prepare an unpublished draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY -n candidate -D staged
+          if ($LASTEXITCODE) { throw 'Missing artifact' }
+          $sums = @(Get-ChildItem staged -Filter SHA256SUMS.txt -Recurse)
+          if ($sums.Count -ne 1) { throw 'Missing or ambiguous checksums' }
+          $dir = $sums[0].Directory.FullName
+          $items = @()
+          foreach ($line in Get-Content -LiteralPath $sums[0].FullName) {
+            if ($line -notmatch '^([a-f0-9]{64})  (CodexModelSwitcher-[a-z0-9.-]+\.zip)$') { throw 'Invalid checksum record' }
+            $file = Join-Path $dir $Matches[2]
+            if ((Get-FileHash -LiteralPath $file).Hash -ne $Matches[1]) { throw 'Bad checksum' }
+            $items += $file
+          }
+          if ($items.Count -ne 2) { throw 'Missing archive' }
+          $flags = @('--draft','--verify-tag','--repo',$env:GITHUB_REPOSITORY,'--notes-file',(Join-Path $dir 'RELEASE_NOTES.md'))
+          $title = "Codex Model Switcher $env:GITHUB_REF_NAME"
+          if ($env:GITHUB_REF_NAME.Contains('-')) {
+            $flags += '--prerelease'
+            $title += ' — Public Preview'
+          }
+          $flags += @('--title', $title)
+          gh release create $env:GITHUB_REF_NAME @flags @items $sums[0].FullName

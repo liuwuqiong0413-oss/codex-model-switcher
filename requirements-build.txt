@@ -1,0 +1,3 @@
+tomlkit==0.13.3
+pyinstaller==6.22.3
+Pillow==13.0.0

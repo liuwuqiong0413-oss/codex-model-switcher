@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest a concrete improvement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What task should become easier?
+      description: Include public protocol references for new providers. Leave out secrets, billing records and private project details.
+    validations:
+      required: true

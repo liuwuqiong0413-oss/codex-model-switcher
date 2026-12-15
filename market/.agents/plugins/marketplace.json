@@ -1,0 +1,20 @@
+{
+  "name": "cms-windows-local",
+  "interface": {
+    "displayName": "Model Switcher Local"
+  },
+  "plugins": [
+    {
+      "name": "codex-model-switcher",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex-model-switcher"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
