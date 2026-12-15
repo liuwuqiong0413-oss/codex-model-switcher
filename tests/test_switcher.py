@@ -206,15 +206,24 @@ class Tests(unittest.TestCase):
         api.assert_not_called()
 
     def test_assistant(self):
-        for task in mcp.TASKS:
-            with patch('assistant_mcp.api',return_value=dict(status='completed',output=[dict(type='message',
-                    content=[dict(type='output_text',text='模拟参考 '+SAMPLE)])])) as api:
-                result=mcp.consult(self.c,{**TASK,'task':task},lambda pid,prompt:"flash")
-                args=api.call_args.args
-                self.assertEqual(args[0],"https://api.deepseek.com")
-                self.assertEqual(args[2]['input'],mcp.TASKS[task]+'\n\n'+TASK['text'])
-                self.assertIn('deepseek-flash',result)
-                self.assertNotIn(SAMPLE,result)
+        keys = dict(custom="custom_task", analysis="analyze", code="code", review="review", compare="compare")
+        self.assertEqual(set(keys), set(mcp.TASKS))
+        self.addCleanup(i18n.select, i18n.language)
+        for language in ("en-US", "zh-CN"):
+            i18n.select(language)
+            for task, key in keys.items():
+                with self.subTest(language=language, task=task):
+                    self.check_assistant_prompt(task, i18n.read(language)[key])
+
+    def check_assistant_prompt(self, task, expected):
+        with patch('assistant_mcp.api',return_value=dict(status='completed',output=[dict(type='message',
+                content=[dict(type='output_text',text='模拟参考 '+SAMPLE)])])) as api:
+            result=mcp.consult(self.c,{**TASK,'task':task},lambda pid,prompt:"flash")
+            args=api.call_args.args
+            self.assertEqual(args[0],"https://api.deepseek.com")
+            self.assertEqual(args[2]['input'],expected+'\n\n'+TASK['text'])
+            self.assertIn('deepseek-flash',result)
+            self.assertNotIn(SAMPLE,result)
 
     def test_structure(self):
         plugin=ROOT/'market/plugins'/deploy.PLUGIN
